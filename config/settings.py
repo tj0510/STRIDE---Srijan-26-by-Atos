@@ -22,6 +22,7 @@ class Thresholds:
 
     impossible_travel_kmph: float = 1000.0
     high_risk_floor_honey_object: float = 95.0
+    sandbox_unknown_risk: float = 80.0
     low_max: float = 30.0
     medium_max: float = 70.0
     blacklist_risk: float = 90.0
@@ -48,6 +49,8 @@ class AppConfig:
             "103.152.220.5",
         }
     )
+    known_users: Set[str] = field(default_factory=lambda: {"user-0", "user-1", "user-2"})
+    ntp_server: str = "pool.ntp.org"
     baseline_clock_skew_ms: Dict[str, float] = field(default_factory=dict)
 
 

@@ -6,3 +6,6 @@ numpy>=1.24
 scapy>=2.5
 faker>=24.0
 httpx>=0.24
+ntplib>=0.4
+geopy>=2.4
+PyJWT>=2.8
