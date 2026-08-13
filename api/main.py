@@ -3,14 +3,13 @@ from __future__ import annotations
 
 import time
 
-from fastapi import FastAPI, Header
+from fastapi import FastAPI
 
 from api.schemas import ScoreRequest, ScoreResponse
 from core.engine import LoginContext, RiskEngine
 from core.policy import decide_action
-from utils.security import verify_bearer_token
 
-app = FastAPI(title="Adaptive Trust Risk Scoring Engine", version="2.1.0")
+app = FastAPI(title="Adaptive Trust Risk Scoring Engine", version="1.0.0")
 engine = RiskEngine()
 
 
@@ -34,9 +33,9 @@ async def score_event(
     payload: ScoreRequest,
     authorization: str | None = Header(default=None),
 ) -> ScoreResponse:
-    verify_bearer_token(authorization)
     t0 = time.perf_counter()
-
+    verify_bearer_token(authorization)
+    
     result = engine.score(
         LoginContext(
             user_id=payload.user_id,

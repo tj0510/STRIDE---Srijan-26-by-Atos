@@ -1,84 +1,95 @@
 # Adaptive Trust: Multi-Modal Identity Risk Scoring Engine
 
-Winning-innovation prototype for the Atos Srijan challenge with deterministic cyber controls, hybrid behavioral ML, hardware DNA scoring, explainable outputs, and sandbox shadow profiling.
+Production-style prototype for the Atos Srijan Hackathon implementing real-time identity risk scoring with deterministic cyber defense overrides.
 
-## Innovation Layer Implemented
+## 1) Reasoning & Logic Framework
 
-1. **Invariant Intelligence (Hardware DNA)**
-   - NTP-based clock skew sampling + fallback.
-   - TCP stack fingerprinting using window size, TTL, and TCP options signature.
-   - Combined DNA risk:
-     \[
-     R_{dna}=0.6\cdot R_{stack}+0.4\cdot R_{clock}
-     \]
+### Normalization (0-100 Unified Risk Scale)
+All heterogeneous inputs (latency, typing speed, geo distance, clock skew) are normalized into a common risk scale.
 
-2. **Impossible Travel 2.0**
-   - Haversine distance and velocity:
-     \[
-     V=\frac{d}{t_2-t_1}
-     \]
-   - If \(V > 1000\,\text{km/h}\), event marked as **Critical Impossible Travel**.
+- Min-max normalization:
+  \[
+  R = 100 \cdot \frac{x - x_{min}}{x_{max} - x_{min}}
+  \]
+- Inverse min-max (where smaller means riskier):
+  \[
+  R = 100 - 100 \cdot \frac{x - x_{min}}{x_{max} - x_{min}}
+  \]
 
-3. **Hybrid Multi-Modal Fusion**
-   - `IsolationForest(contamination=0.05)` + lightweight LSTM-style recurrent anomaly model.
-   - Behavioral fusion:
-     \[
-     R_{behavior}=0.65\cdot R_{iso}+0.35\cdot R_{lstm}
-     \]
+This allows weighted aggregation with consistent semantics across all detectors.
 
-4. **Explainable AI (XAI)**
-   - Every score response includes `reasoning_string`:
-     - Example: `Score 85: Reason - Hardware DNA mismatch + Impossible Travel detected`.
+### Deterministic Overrides
+Honey-object access is treated as deterministic adversarial evidence.
 
-5. **Shadow Profiling / Sandbox Routing**
-   - If `risk_score > 80` and user is unknown, API returns `sandbox_redirect=true` with `/api/sandbox` route.
+- If user touches a decoy asset (e.g. `PROD_DB_KEYS.json`), the final score is forced to at least **95**.
+- This override supersedes probabilistic ML outputs.
 
-## Repository Structure
+### Spatiotemporal Calculation (Impossible Travel)
+The engine computes great-circle distance with Haversine and velocity between two login events:
 
-```text
-api/
-  main.py            # FastAPI routes (/score, /api/sandbox, /dashboard/summary)
-  index.py           # Vercel entrypoint
-  schemas.py         # Request/response models (includes reasoning_string + sandbox fields)
-core/
-  engine.py          # Weighted risk engine + deterministic override + hybrid fusion
-  policy.py          # ALLOW / STEP_UP / DENY policy
-  signals.py         # normalization helpers
-models/
-  behavioral.py      # IsolationForest model
-  sequence.py        # LSTM-style temporal model
-utils/
-  geo.py             # Haversine + geovelocity
-  threats.py         # honey objects + threat intel
-  dna.py             # NTP skew + TCP fingerprinting
-  device.py          # baseline skew helper class
-simulators/
-  generate_logs.py   # Faker + Scapy synthetic data
-config/
-  settings.py        # weights, thresholds, known users, intel
-requirements.txt
-vercel.json
-README.md
-```
-
-## Risk Formula
-
-Signal category weights:
-- Geolocation/IP Context: **30%**
-- Behavioral (Hybrid ML): **25%**
-- Device DNA: **20%**
-- Temporal Patterns: **15%**
-- Threat Intel: **10%**
-
-Base aggregation:
 \[
-\mathrm{Score}_{Base}=\max(S_i)+0.2\cdot\sum_{j\neq i}S_j
+V = \frac{d}{t_2 - t_1}
 \]
 
-Deterministic rule:
-- Honey object interaction forces risk floor to **95+**.
+If \(V > 1000\) km/h, login is flagged as **Critical Impossible Travel**, and geolocation/temporal risk are strongly elevated.
 
-## Setup
+### Asynchronous Processing (<200ms target)
+FastAPI endpoint `/score` is asynchronous and calculates end-to-end request latency in milliseconds.
+
+- In-memory state for previous login context keeps lookup O(1).
+- IsolationForest inference is fast (single vector prediction).
+- Response includes latency string and measured `latency_ms` for UX/SLA observability.
+
+## 2) Repository Structure
+
+```text
+.
+├── api/
+│   ├── main.py                # FastAPI app and endpoints
+│   └── schemas.py             # Pydantic request/response models
+├── core/
+│   ├── engine.py              # Risk engine and weighted formula
+│   ├── policy.py              # Adaptive friction policy
+│   └── signals.py             # Normalization utilities
+├── models/
+│   └── behavioral.py          # IsolationForest behavioral model
+├── simulators/
+│   └── generate_logs.py       # Faker + Scapy benign/attack logs
+├── utils/
+│   ├── device.py              # Hardware invariants (clock skew)
+│   ├── geo.py                 # Haversine + geovelocity
+│   └── threats.py             # Honey object + blacklist logic
+├── config/
+│   └── settings.py            # Thresholds, weights, static intel
+├── data/                      # Generated outputs (jsonl / pcap)
+├── requirements.txt
+└── README.md
+```
+
+## 3) Risk Formula (Implemented)
+
+Signal category weights:
+- Geolocation/IP Context: 30%
+- Behavioral (ML): 25%
+- Device DNA: 20%
+- Temporal Patterns: 15%
+- Threat Intel: 10%
+
+Weighted blending uses Max + Weighted Sum:
+
+\[
+\mathrm{Score}_{Base} = \max(S_i) + 0.2 \cdot \sum_{j \neq i} S_j
+\]
+
+Where each \(S_i\) is weighted contribution from a normalized signal.
+
+## 4) Step-up Policy
+
+- **0-30**: `ALLOW` (silent monitoring)
+- **31-70**: `STEP_UP` (mock OTP / biometric re-verify)
+- **71-100**: `DENY` (terminate + SIEM alert)
+
+## 5) Setup
 
 ```bash
 python -m venv .venv
@@ -86,57 +97,59 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-## Run Locally
+## 6) Run the API
 
 ```bash
 uvicorn api.main:app --reload --port 8000
 ```
 
-## API Endpoints
+Health check:
 
-- `GET /health`
-- `POST /score`
-- `GET /api/sandbox`
-- `GET /dashboard/summary`
+```bash
+curl http://127.0.0.1:8000/health
+```
 
-### Sample Score Request
+## 7) Real-time Scoring Example
 
 ```bash
 curl -X POST http://127.0.0.1:8000/score \
   -H "Content-Type: application/json" \
   -d '{
-    "user_id":"unknown-9",
-    "user_known":false,
+    "user_id":"user-1",
     "source_ip":"185.220.101.1",
     "latitude":28.6139,
     "longitude":77.2090,
     "timestamp":"2026-03-26T10:00:00Z",
-    "keystrokes_per_sec":1.2,
-    "mouse_speed_px_sec":5800,
-    "error_rate":0.41,
+    "keystrokes_per_sec":1.3,
+    "mouse_speed_px_sec":5200,
+    "error_rate":0.35,
     "accessed_resources":["PROD_DB_KEYS.json"],
     "device_fingerprint":"fp-7788",
-    "clock_skew_ms":130,
-    "local_hour":3,
-    "tcp_window_size":8192,
-    "tcp_options":[["MSS",1460],["SAckOK",1]],
-    "tcp_ttl":37
+    "clock_skew_ms":120,
+    "local_hour":3
   }'
 ```
 
-Expected: High risk, deterministic override, XAI reasoning string, and sandbox redirect for unknown high-risk entity.
+Expected behavior:
+- High risk score with deterministic honey-object override (`>=95`)
+- Action should be `DENY`
+- Reasoning contains explainable detector messages.
 
+## 8) Simulate Logs & Packets
 
-## Security Hardening
+```bash
+python -m simulators.generate_logs --benign 50 --attack 20
+```
 
-- Input bounds added for coordinates, rates, clock skew, TCP metadata, and payload list sizes.
-- Optional JWT authentication enabled for `/score` and `/api/sandbox` when `ADAPTIVE_TRUST_API_JWT_SECRET` is set.
-- If JWT secret is not set, API runs in demo mode without auth for hackathon testing.
+Outputs:
+- `data/simulated_logs.jsonl` (Faker-generated events)
+- `data/session_hijack_simulation.pcap` (Scapy TCP SYN traffic)
 
-## Vercel Deployment
+## 9) Hallucination Safeguards
 
-`vercel.json` is included and routes all requests to `api/index.py`.
+This prototype pins modern non-deprecated stack requirements:
+- `scikit-learn>=1.2`
+- `fastapi>=0.95`
+- `scapy>=2.5`
 
-## Performance Goal
-
-The scoring path is in-memory + vectorized and returns measured `latency_ms` per request targeting **<200 ms**.
+All formula comments/docstrings use LaTeX syntax for technical clarity.

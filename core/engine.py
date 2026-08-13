@@ -50,7 +50,12 @@ class RiskEngine:
         if not prev:
             return 15.0, 10.0, "First login event for user"
 
-        distance_km = haversine_km(prev.latitude, prev.longitude, current.latitude, current.longitude)
+        distance_km = haversine_km(
+            prev.latitude,
+            prev.longitude,
+            current.latitude,
+            current.longitude,
+        )
         velocity = geovelocity_kmph(distance_km, prev.timestamp, current.timestamp)
 
         geo_risk = min_max_normalize(distance_km, 0, 5000)
